@@ -1,8 +1,25 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'native_haptics_method_channel.dart';
+import 'src/haptic_patterns.dart';
 
 abstract class NativeHapticsPlatform extends PlatformInterface {
+  Future<HapticCapabilities> getHapticCapabilities() {
+    throw UnimplementedError(
+      'getHapticCapabilities() has not been implemented.',
+    );
+  }
+
+  Future<void> playComposition(List<HapticPrimitiveStep> steps) {
+    throw UnimplementedError('playComposition() has not been implemented.');
+  }
+
+  Future<void> playWaveformEnvelope(List<EnvelopeControlPoint> points) {
+    throw UnimplementedError(
+      'playWaveformEnvelope() has not been implemented.',
+    );
+  }
+
   /// Triggers a ramp-up haptic pattern (Android only).
   Future<void> rampUpPattern() {
     throw UnimplementedError('rampUpPattern() has not been implemented.');

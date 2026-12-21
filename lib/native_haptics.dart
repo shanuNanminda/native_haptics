@@ -1,6 +1,31 @@
 import 'native_haptics_platform_interface.dart';
+import 'src/haptic_patterns.dart';
+
+export 'src/haptic_patterns.dart';
 
 class NativeHaptics {
+  /// Reports available Android primitives and waveform limits.
+  Future<HapticCapabilities> getHapticCapabilities() {
+    return NativeHapticsPlatform.instance.getHapticCapabilities();
+  }
+
+  /// Plays a sequence of primitives in one native call on Android API 30+.
+  ///
+  /// All primitives must be supported by the device. Unsupported devices and
+  /// platforms return a `PlatformException` with code `unsupported`.
+  Future<void> playComposition(List<HapticPrimitiveStep> steps) {
+    return NativeHapticsPlatform.instance.playComposition(steps);
+  }
+
+  /// Plays a waveform envelope on Android API 36+.
+  ///
+  /// The final point must have amplitude 0.0. Frequencies and durations must
+  /// fit the device's capabilities. Unsupported devices and platforms return
+  /// a `PlatformException` with code `unsupported`.
+  Future<void> playWaveformEnvelope(List<EnvelopeControlPoint> points) {
+    return NativeHapticsPlatform.instance.playWaveformEnvelope(points);
+  }
+
   /// Triggers a ramp-up haptic pattern (Android only).
   Future<void> rampUpPattern() {
     return NativeHapticsPlatform.instance.rampUpPattern();

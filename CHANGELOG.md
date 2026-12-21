@@ -10,3 +10,9 @@
 * Add scalable `lowTick`, `thud` and `bounceOnce` feedback.
 * Add `segmentTick` and `segmentFrequentTick` with Android and iOS fallbacks.
 
+## 0.2.0
+
+* Add native primitive compositions with per-step intensity and delay.
+* Add waveform envelopes with configurable amplitude, frequency and duration.
+* Expose supported primitives and waveform limits through `getHapticCapabilities`.
+

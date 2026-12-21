@@ -20,7 +20,7 @@ Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  native_haptics: ^0.1.0
+  native_haptics: ^0.2.0
 ```
 
 Then run:
@@ -53,6 +53,55 @@ await haptics.segmentFrequentTick();
 Scales range from 0.0 to 1.0. Android uses scalable primitives where supported
 and falls back to available effects. Segment feedback uses Android's view
 feedback on API 34 and later. iOS uses impact and selection feedback generators.
+
+### Native compositions and waveform envelopes
+
+On Android API 30+, `playComposition` sends the entire sequence in one call.
+Each delay is a pause before that step, in milliseconds. `lowTick`, `thud` and
+`spin` require API 31 or later. Actual primitive support depends on the vibrator.
+
+```dart
+final capabilities = await haptics.getHapticCapabilities();
+if (capabilities.supportedPrimitives.contains(HapticPrimitive.tick)) {
+  await haptics.playComposition(const [
+    HapticPrimitiveStep(primitive: HapticPrimitive.tick, scale: 0.25),
+    HapticPrimitiveStep(
+      primitive: HapticPrimitive.tick,
+      scale: 0.35,
+      delayMs: 8,
+    ),
+  ]);
+}
+```
+
+On Android API 36+, supported devices can play waveform envelopes. Use the
+reported frequency and duration limits to choose control points. The final
+amplitude must be zero.
+
+```dart
+final info = (await haptics.getHapticCapabilities()).waveformEnvelope;
+if (info != null && info.maxControlPoints >= 2 &&
+    info.maxDurationMs >= 2 * info.minControlPointDurationMs) {
+  final frequency = (info.minFrequencyHz + info.maxFrequencyHz) / 2;
+  await haptics.playWaveformEnvelope([
+    EnvelopeControlPoint(
+      amplitude: 0.3,
+      frequencyHz: frequency,
+      durationMs: info.minControlPointDurationMs,
+    ),
+    EnvelopeControlPoint(
+      amplitude: 0,
+      frequencyHz: frequency,
+      durationMs: info.minControlPointDurationMs,
+    ),
+  ]);
+}
+```
+
+These methods return a `PlatformException` with code `unsupported` when the
+platform or hardware cannot play the requested effect. iOS reports an empty
+set of primitives and no waveform envelope. Invalid parameters are rejected
+before playback.
 
 Trigger a custom vibration pattern (Android only):
 ```dart

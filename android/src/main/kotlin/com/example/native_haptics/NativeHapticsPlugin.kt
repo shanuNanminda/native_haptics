@@ -2,6 +2,7 @@ package com.example.native_haptics
 
 
 import android.app.Activity
+import android.annotation.TargetApi
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -59,6 +60,146 @@ class NativeHapticsPlugin :
         }
     }
 
+    private fun integer(value: Any?, name: String): Long {
+        require(value is Int || value is Long) { "$name must be an integer" }
+        return (value as Number).toLong()
+    }
+
+    @TargetApi(30)
+    private fun primitiveId(name: Any?): Int = when (name) {
+        "tick" -> VibrationEffect.Composition.PRIMITIVE_TICK
+        "click" -> VibrationEffect.Composition.PRIMITIVE_CLICK
+        "slowRise" -> VibrationEffect.Composition.PRIMITIVE_SLOW_RISE
+        "quickFall" -> VibrationEffect.Composition.PRIMITIVE_QUICK_FALL
+        "lowTick", "thud", "spin" -> {
+            if (Build.VERSION.SDK_INT < 31) {
+                throw UnsupportedOperationException("This primitive requires Android API 31+")
+            }
+            when (name) {
+                "lowTick" -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                "thud" -> VibrationEffect.Composition.PRIMITIVE_THUD
+                else -> VibrationEffect.Composition.PRIMITIVE_SPIN
+            }
+        }
+        else -> throw IllegalArgumentException("Unknown primitive")
+    }
+
+    @TargetApi(36)
+    private fun envelopeInfo(vibrator: Vibrator): Map<String, Any>? {
+        if (!vibrator.areEnvelopeEffectsSupported()) return null
+        val profile = vibrator.frequencyProfile ?: return null
+        val limits = vibrator.envelopeEffectInfo ?: return null
+        return mapOf(
+            "minFrequencyHz" to profile.minFrequencyHz.toDouble(),
+            "maxFrequencyHz" to profile.maxFrequencyHz.toDouble(),
+            "minControlPointDurationMs" to limits.minControlPointDurationMillis,
+            "maxControlPointDurationMs" to limits.maxControlPointDurationMillis,
+            "maxDurationMs" to limits.maxDurationMillis,
+            "maxControlPoints" to limits.maxSize
+        )
+    }
+
+    @TargetApi(30)
+    private fun hapticCapabilities(vibrator: Vibrator?): Map<String, Any?> {
+        if (vibrator == null || !vibrator.hasVibrator() || Build.VERSION.SDK_INT < 30) {
+            return mapOf("primitives" to emptyList<String>(), "envelope" to null)
+        }
+        val names = mutableListOf("tick", "click", "slowRise", "quickFall")
+        if (Build.VERSION.SDK_INT >= 31) names.addAll(listOf("lowTick", "thud", "spin"))
+        val supported = names.filter { vibrator.areAllPrimitivesSupported(primitiveId(it)) }
+        val envelope = if (Build.VERSION.SDK_INT >= 36) envelopeInfo(vibrator) else null
+        return mapOf("primitives" to supported, "envelope" to envelope)
+    }
+
+    @TargetApi(30)
+    private fun buildComposition(call: MethodCall, vibrator: Vibrator): VibrationEffect {
+        val steps = call.argument<List<*>>("steps")
+        require(!steps.isNullOrEmpty()) { "steps must not be empty" }
+        val composition = VibrationEffect.startComposition()
+        val primitives = mutableSetOf<Int>()
+        for (item in steps) {
+            val step = item as? Map<*, *> ?: throw IllegalArgumentException("Invalid step")
+            val primitive = primitiveId(step["primitive"])
+            val scale = (step["scale"] as? Number)?.toDouble()
+                ?: throw IllegalArgumentException("Invalid scale")
+            val delay = integer(step["delayMs"], "delayMs")
+            require(scale.isFinite() && scale in 0.0..1.0) { "scale must be between 0 and 1" }
+            require(delay in 0..Int.MAX_VALUE.toLong()) { "delayMs is out of range" }
+            primitives.add(primitive)
+            composition.addPrimitive(primitive, scale.toFloat(), delay.toInt())
+        }
+        if (!vibrator.areAllPrimitivesSupported(*primitives.toIntArray())) {
+            throw UnsupportedOperationException("The vibrator does not support every requested primitive")
+        }
+        return composition.compose()
+    }
+
+    @TargetApi(36)
+    private fun buildWaveformEnvelope(call: MethodCall, vibrator: Vibrator): VibrationEffect {
+        if (!vibrator.areEnvelopeEffectsSupported()) {
+            throw UnsupportedOperationException("The vibrator does not support envelope effects")
+        }
+        val profile = vibrator.frequencyProfile
+            ?: throw UnsupportedOperationException("The vibrator does not support frequency control")
+        val limits = vibrator.envelopeEffectInfo
+            ?: throw UnsupportedOperationException("Envelope limits are unavailable")
+        val points = call.argument<List<*>>("points")
+        require(!points.isNullOrEmpty()) { "points must not be empty" }
+        require(points.size <= limits.maxSize) { "Too many control points for this vibrator" }
+        val builder = VibrationEffect.WaveformEnvelopeBuilder()
+        var totalDuration = 0L
+        var lastAmplitude = 0.0
+        for (item in points) {
+            val point = item as? Map<*, *> ?: throw IllegalArgumentException("Invalid control point")
+            val amplitude = (point["amplitude"] as? Number)?.toDouble()
+                ?: throw IllegalArgumentException("Invalid amplitude")
+            val frequency = (point["frequencyHz"] as? Number)?.toDouble()
+                ?: throw IllegalArgumentException("Invalid frequencyHz")
+            val duration = integer(point["durationMs"], "durationMs")
+            require(amplitude.isFinite() && amplitude in 0.0..1.0) { "amplitude must be between 0 and 1" }
+            require(frequency.isFinite() && frequency > 0 &&
+                frequency.toFloat() in profile.minFrequencyHz..profile.maxFrequencyHz) {
+                "frequencyHz is outside the vibrator's supported range"
+            }
+            require(duration in limits.minControlPointDurationMillis..limits.maxControlPointDurationMillis &&
+                duration > 0 && duration <= limits.maxDurationMillis - totalDuration) {
+                "durationMs exceeds the vibrator's envelope limits"
+            }
+            totalDuration += duration
+            lastAmplitude = amplitude
+            builder.addControlPoint(amplitude.toFloat(), frequency.toFloat(), duration)
+        }
+        require(lastAmplitude == 0.0) { "The final amplitude must be 0" }
+        return builder.build()
+    }
+
+    private fun playAdvancedEffect(call: MethodCall, result: Result, vibrator: Vibrator?) {
+        try {
+            if (vibrator == null || !vibrator.hasVibrator()) {
+                throw UnsupportedOperationException("No vibrator is available")
+            }
+            val effect = if (call.method == "playComposition") {
+                if (Build.VERSION.SDK_INT < 30) {
+                    throw UnsupportedOperationException("Compositions require Android API 30+")
+                }
+                buildComposition(call, vibrator)
+            } else {
+                if (Build.VERSION.SDK_INT < 36) {
+                    throw UnsupportedOperationException("Waveform envelopes require Android API 36+")
+                }
+                buildWaveformEnvelope(call, vibrator)
+            }
+            vibrator.vibrate(effect)
+            result.success(null)
+        } catch (e: UnsupportedOperationException) {
+            result.error("unsupported", e.message, null)
+        } catch (e: IllegalArgumentException) {
+            result.error("invalid_arguments", e.message, null)
+        } catch (e: RuntimeException) {
+            result.error("playback_failed", e.message, null)
+        }
+    }
+
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "native_haptics")
         channel.setMethodCallHandler(this)
@@ -73,6 +214,8 @@ class NativeHapticsPlugin :
         val vibrator = context?.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
         when (call.method) {
+            "getHapticCapabilities" -> result.success(hapticCapabilities(vibrator))
+            "playComposition", "playWaveformEnvelope" -> playAdvancedEffect(call, result, vibrator)
             "lowTick", "thud", "bounceOnce" -> {
                 val defaultScale = when (call.method) { "lowTick" -> 0.4; "thud" -> 0.5; else -> 1.0 }
                 val scale = call.argument<Number>("scale")?.toDouble() ?: defaultScale

@@ -10,6 +10,10 @@ public class NativeHapticsPlugin: NSObject, FlutterPlugin {
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
+    case "getHapticCapabilities":
+      result(["primitives": [String](), "envelope": NSNull()] as [String: Any])
+    case "playComposition", "playWaveformEnvelope":
+      result(FlutterError(code: "unsupported", message: "This effect requires Android", details: nil))
     case "getPlatformVersion":
       result("iOS " + UIDevice.current.systemVersion)
     case "heavyImpact":

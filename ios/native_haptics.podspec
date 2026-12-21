@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'native_haptics'
-  s.version          = '0.1.0'
+  s.version          = '0.2.0'
   s.summary          = 'Native haptic feedback for Flutter.'
   s.description      = <<-DESC
 Native haptic feedback for Flutter.
