@@ -2,9 +2,101 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'native_haptics_platform_interface.dart';
+import 'src/haptic_patterns.dart';
 
 /// An implementation of [NativeHapticsPlatform] that uses method channels.
 class MethodChannelNativeHaptics extends NativeHapticsPlatform {
+  @override
+  Future<HapticCapabilities> getHapticCapabilities() async {
+    final data = await methodChannel.invokeMapMethod<String, dynamic>(
+      'getHapticCapabilities',
+    );
+    final names = (data!['primitives'] as List<dynamic>).cast<String>().toSet();
+    final envelope = data['envelope'] as Map<dynamic, dynamic>?;
+    return HapticCapabilities(
+      supportedPrimitives: Set.unmodifiable(
+        HapticPrimitive.values.where((p) => names.contains(p.name)),
+      ),
+      waveformEnvelope: envelope == null
+          ? null
+          : WaveformEnvelopeInfo(
+              minFrequencyHz: (envelope['minFrequencyHz'] as num).toDouble(),
+              maxFrequencyHz: (envelope['maxFrequencyHz'] as num).toDouble(),
+              minControlPointDurationMs:
+                  envelope['minControlPointDurationMs'] as int,
+              maxControlPointDurationMs:
+                  envelope['maxControlPointDurationMs'] as int,
+              maxDurationMs: envelope['maxDurationMs'] as int,
+              maxControlPoints: envelope['maxControlPoints'] as int,
+            ),
+    );
+  }
+
+  @override
+  Future<void> playComposition(List<HapticPrimitiveStep> steps) async {
+    if (steps.isEmpty) {
+      throw ArgumentError.value(steps, 'steps', 'Must not be empty');
+    }
+    for (final step in steps) {
+      if (!step.scale.isFinite ||
+          step.scale < 0 ||
+          step.scale > 1 ||
+          step.delayMs < 0 ||
+          step.delayMs > 0x7fffffff) {
+        throw ArgumentError.value(step, 'steps', 'Invalid scale or delayMs');
+      }
+    }
+    await methodChannel.invokeMethod<void>('playComposition', {
+      'steps': [
+        for (final step in steps)
+          {
+            'primitive': step.primitive.name,
+            'scale': step.scale,
+            'delayMs': step.delayMs,
+          },
+      ],
+    });
+  }
+
+  @override
+  Future<void> playWaveformEnvelope(List<EnvelopeControlPoint> points) async {
+    if (points.isEmpty) {
+      throw ArgumentError.value(points, 'points', 'Must not be empty');
+    }
+    for (final point in points) {
+      if (!point.amplitude.isFinite ||
+          point.amplitude < 0 ||
+          point.amplitude > 1 ||
+          !point.frequencyHz.isFinite ||
+          point.frequencyHz <= 0 ||
+          point.frequencyHz > 3.4028235e38 ||
+          point.durationMs <= 0) {
+        throw ArgumentError.value(
+          point,
+          'points',
+          'Invalid amplitude, frequencyHz or durationMs',
+        );
+      }
+    }
+    if (points.last.amplitude != 0) {
+      throw ArgumentError.value(
+        points,
+        'points',
+        'The final amplitude must be 0',
+      );
+    }
+    await methodChannel.invokeMethod<void>('playWaveformEnvelope', {
+      'points': [
+        for (final point in points)
+          {
+            'amplitude': point.amplitude,
+            'frequencyHz': point.frequencyHz,
+            'durationMs': point.durationMs,
+          },
+      ],
+    });
+  }
+
   @override
   Future<void> rampUpPattern() async {
     await methodChannel.invokeMethod('rampUpPattern');
