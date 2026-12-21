@@ -1,10 +1,14 @@
 package com.example.native_haptics
 
 
+import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.view.HapticFeedbackConstants
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -15,13 +19,45 @@ import io.flutter.plugin.common.MethodChannel.Result
 
 class NativeHapticsPlugin :
     FlutterPlugin,
-    MethodCallHandler {
+    MethodCallHandler, ActivityAware {
     // The MethodChannel that will the communication between Flutter and native Android
     //
     // This local reference serves to register the plugin with the Flutter Engine and unregister it
     // when the Flutter Engine is detached from the Activity
     private lateinit var channel: MethodChannel
     private var context: Context? = null
+    private var activity: Activity? = null
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) { activity = binding.activity }
+    override fun onDetachedFromActivityForConfigChanges() { activity = null }
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) { activity = binding.activity }
+    override fun onDetachedFromActivity() { activity = null }
+
+    private fun scaledEffect(vibrator: Vibrator?, tick: Boolean, scale: Float) {
+        if (vibrator == null || !vibrator.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= 30) {
+            val primitive = if (tick && Build.VERSION.SDK_INT >= 31) {
+                VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            } else if (tick) {
+                VibrationEffect.Composition.PRIMITIVE_TICK
+            } else if (Build.VERSION.SDK_INT >= 31) {
+                VibrationEffect.Composition.PRIMITIVE_THUD
+            } else null
+            if (primitive != null && vibrator.areAllPrimitivesSupported(primitive)) {
+                vibrator.vibrate(VibrationEffect.startComposition().addPrimitive(primitive, scale).compose())
+                return
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            vibrator.vibrate(VibrationEffect.createPredefined(
+                if (tick) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_HEAVY_CLICK
+            ))
+        } else if (Build.VERSION.SDK_INT >= 26 && vibrator.hasAmplitudeControl()) {
+            vibrator.vibrate(VibrationEffect.createOneShot(if (tick) 10L else 30L, (scale * 254 + 1).toInt()))
+        } else {
+            vibrator.vibrate(if (tick) 10L else 30L)
+        }
+    }
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "native_haptics")
@@ -37,6 +73,31 @@ class NativeHapticsPlugin :
         val vibrator = context?.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
         when (call.method) {
+            "lowTick", "thud", "bounceOnce" -> {
+                val defaultScale = when (call.method) { "lowTick" -> 0.4; "thud" -> 0.5; else -> 1.0 }
+                val scale = call.argument<Number>("scale")?.toDouble() ?: defaultScale
+                if (!scale.isFinite() || scale < 0 || scale > 1) {
+                    result.error("invalid_scale", "Scale must be between 0 and 1", null)
+                } else {
+                    scaledEffect(vibrator, call.method == "lowTick", scale.toFloat())
+                    result.success(null)
+                }
+            }
+            "segmentTick", "segmentFrequentTick" -> {
+                val view = activity?.window?.decorView
+                if (Build.VERSION.SDK_INT >= 34 && view != null) {
+                    view.performHapticFeedback(if (call.method == "segmentTick") {
+                        HapticFeedbackConstants.SEGMENT_TICK
+                    } else HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
+                } else if (Build.VERSION.SDK_INT >= 31) {
+                    scaledEffect(vibrator, true, 0.4f)
+                } else if (vibrator != null && Build.VERSION.SDK_INT >= 29) {
+                    vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                } else {
+                    vibrator?.vibrate(10L)
+                }
+                result.success(null)
+            }
                         "rampUpPattern" -> {
                             // Example ramp-up pattern from Android docs
                             val timings = longArrayOf(50, 50, 50, 50, 50, 100, 350, 25, 25, 25, 25, 200)
@@ -111,16 +172,6 @@ class NativeHapticsPlugin :
                                 val composition = VibrationEffect.startComposition()
                                     .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
                                     .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.7f, 80)
-                                    .compose()
-                                vibrator.vibrate(composition)
-                            }
-                            result.success(null)
-                        }
-                        "bounceOnce" -> {
-                            // Example: thud primitive with decreasing scale
-                            if (vibrator != null && Build.VERSION.SDK_INT >= 30) {
-                                val composition = VibrationEffect.startComposition()
-                                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
                                     .compose()
                                 vibrator.vibrate(composition)
                             }

@@ -20,7 +20,7 @@ Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-	native_haptics: ^0.0.1
+  native_haptics: ^0.1.0
 ```
 
 Then run:
@@ -39,6 +39,20 @@ Trigger a simple haptic feedback:
 final haptics = NativeHaptics();
 await haptics.heavyImpact();
 ```
+
+For scroll detents and boundaries:
+
+```dart
+await haptics.lowTick(scale: 0.3);
+await haptics.thud(scale: 0.5);
+await haptics.bounceOnce(scale: 0.8);
+await haptics.segmentTick();
+await haptics.segmentFrequentTick();
+```
+
+Scales range from 0.0 to 1.0. Android uses scalable primitives where supported
+and falls back to available effects. Segment feedback uses Android's view
+feedback on API 34 and later. iOS uses impact and selection feedback generators.
 
 Trigger a custom vibration pattern (Android only):
 ```dart

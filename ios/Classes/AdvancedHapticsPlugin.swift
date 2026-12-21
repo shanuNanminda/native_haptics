@@ -32,6 +32,23 @@ public class NativeHapticsPlugin: NSObject, FlutterPlugin {
       generator.prepare()
       generator.selectionChanged()
       result(nil)
+    case "segmentTick", "segmentFrequentTick":
+      let generator = UISelectionFeedbackGenerator()
+      generator.prepare()
+      generator.selectionChanged()
+      result(nil)
+    case "lowTick", "thud", "bounceOnce":
+      let args = call.arguments as? [String: Any]
+      let defaultScale = call.method == "lowTick" ? 0.4 : (call.method == "thud" ? 0.5 : 1.0)
+      let scale = (args?["scale"] as? NSNumber)?.doubleValue ?? defaultScale
+      guard scale.isFinite && (0.0...1.0).contains(scale) else {
+        result(FlutterError(code: "invalid_scale", message: "Scale must be between 0 and 1", details: nil))
+        return
+      }
+      let generator = UIImpactFeedbackGenerator(style: call.method == "lowTick" ? .light : .heavy)
+      generator.prepare()
+      generator.impactOccurred(intensity: CGFloat(scale))
+      result(nil)
     case "success":
       let generator = UINotificationFeedbackGenerator()
       generator.prepare()

@@ -38,9 +38,25 @@ abstract class NativeHapticsPlatform extends PlatformInterface {
     throw UnimplementedError('bounce() has not been implemented.');
   }
 
-  /// Triggers a bounce haptic effect once using thuds (Android only).
-  Future<void> bounceOnce() {
+  /// Triggers a single thud.
+  Future<void> bounceOnce({double scale = 1.0}) {
     throw UnimplementedError('bounceOnce() has not been implemented.');
+  }
+
+  Future<void> lowTick({double scale = 0.4}) {
+    throw UnimplementedError('lowTick() has not been implemented.');
+  }
+
+  Future<void> thud({double scale = 0.5}) {
+    throw UnimplementedError('thud() has not been implemented.');
+  }
+
+  Future<void> segmentTick() {
+    throw UnimplementedError('segmentTick() has not been implemented.');
+  }
+
+  Future<void> segmentFrequentTick() {
+    throw UnimplementedError('segmentFrequentTick() has not been implemented.');
   }
 
   /// Triggers a spring haptic effect using envelope (Android only, API 36+).
