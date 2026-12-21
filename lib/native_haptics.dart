@@ -36,9 +36,29 @@ class NativeHaptics {
     return NativeHapticsPlatform.instance.bounce();
   }
 
-  /// Triggers a bounce haptic effect once using thuds (Android only).
-  Future<void> bounceOnce() {
-    return NativeHapticsPlatform.instance.bounceOnce();
+  /// Triggers one thud with an intensity between 0.0 and 1.0.
+  Future<void> bounceOnce({double scale = 1.0}) {
+    return NativeHapticsPlatform.instance.bounceOnce(scale: scale);
+  }
+
+  /// Triggers a subtle tick with an intensity between 0.0 and 1.0.
+  Future<void> lowTick({double scale = 0.4}) {
+    return NativeHapticsPlatform.instance.lowTick(scale: scale);
+  }
+
+  /// Triggers a thud with an intensity between 0.0 and 1.0.
+  Future<void> thud({double scale = 0.5}) {
+    return NativeHapticsPlatform.instance.thud(scale: scale);
+  }
+
+  /// Triggers feedback when moving between discrete choices.
+  Future<void> segmentTick() {
+    return NativeHapticsPlatform.instance.segmentTick();
+  }
+
+  /// Triggers soft feedback for frequently spaced choices.
+  Future<void> segmentFrequentTick() {
+    return NativeHapticsPlatform.instance.segmentFrequentTick();
   }
 
   /// Triggers a spring haptic effect using envelope (Android only, API 36+).

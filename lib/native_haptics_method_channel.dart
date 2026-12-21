@@ -41,8 +41,30 @@ class MethodChannelNativeHaptics extends NativeHapticsPlatform {
   }
 
   @override
-  Future<void> bounceOnce() async {
-    await methodChannel.invokeMethod('bounceOnce');
+  Future<void> bounceOnce({double scale = 1.0}) =>
+      _scaledHaptic('bounceOnce', scale);
+
+  @override
+  Future<void> lowTick({double scale = 0.4}) => _scaledHaptic('lowTick', scale);
+
+  @override
+  Future<void> thud({double scale = 0.5}) => _scaledHaptic('thud', scale);
+
+  Future<void> _scaledHaptic(String method, double scale) async {
+    if (!scale.isFinite || scale < 0 || scale > 1) {
+      throw ArgumentError.value(scale, 'scale', 'Must be between 0 and 1');
+    }
+    await methodChannel.invokeMethod(method, {'scale': scale});
+  }
+
+  @override
+  Future<void> segmentTick() async {
+    await methodChannel.invokeMethod('segmentTick');
+  }
+
+  @override
+  Future<void> segmentFrequentTick() async {
+    await methodChannel.invokeMethod('segmentFrequentTick');
   }
 
   @override

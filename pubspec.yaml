@@ -1,7 +1,7 @@
 
 name: native_haptics
 description: "Advanced haptic feedback plugin for Flutter. Provides custom and platform-specific haptic patterns for Android and iOS."
-version: 0.0.1
+version: 0.1.0
 homepage: https://github.com/shanuNanminda/native_haptics
 repository: https://github.com/shanuNanminda/native_haptics
 issue_tracker: https://github.com/shanuNanminda/native_haptics/issues
